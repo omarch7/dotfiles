@@ -64,6 +64,8 @@ class Backend:
 
 
 BACKENDS = ("open-jev", "typesafe", "router")
+# Backends that need a key: name -> the env var to set when it is missing.
+REQUIRED_KEY = {"typesafe": "TYPESAFE_API_KEY", "router": "AI_MODEL_ROUTER_API_KEY"}
 
 
 def _thresholds(raw: str | None, default: tuple[float, ...]) -> tuple[float, ...]:
@@ -103,8 +105,9 @@ def backend(name: str | None = None, model: str | None = None) -> Backend:
 
 def ask(state: str, url: str | None = None, timeout: float = 3.0, using: Backend | None = None) -> Reading:
     target = using or backend()
-    if target.name == "typesafe" and not target.api_key:
-        raise OpenJevError("TYPESAFE_API_KEY is not set")
+    required = REQUIRED_KEY.get(target.name)
+    if required and not target.api_key:
+        raise OpenJevError(f"{required} is not set")
     headers = {"Content-Type": "application/json"}
     if target.api_key:
         headers["Authorization"] = f"Bearer {target.api_key}"

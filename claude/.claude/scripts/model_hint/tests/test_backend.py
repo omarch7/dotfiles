@@ -85,6 +85,20 @@ class BackendTest(unittest.TestCase):
                           AI_MODEL_ROUTER_API_KEY="k")
         self.assertEqual(backend().model, "joey-2")
 
+    def test_router_without_key_fails_before_network(self):
+        os.environ.update(JEV_BACKEND="router", AI_MODEL_ROUTER_URL=closed_port_url())
+        with self.assertRaisesRegex(OpenJevError, "AI_MODEL_ROUTER_API_KEY"):
+            ask("S")
+
+    def test_router_sends_bearer_and_model(self):
+        os.environ.update(JEV_BACKEND="router", AI_MODEL_ROUTER_API_KEY="secret")
+        with StubOpenJev([R]) as stub:
+            os.environ["AI_MODEL_ROUTER_URL"] = stub.url
+            reading = ask("S")
+        self.assertEqual(stub.requests[0]["model"], "Joey 1")
+        self.assertEqual(stub.headers[0].get("Authorization"), "Bearer secret")
+        self.assertEqual(reading.effort_thresholds, ROUTER_THRESHOLDS)
+
     def test_arguments_beat_environment(self):
         os.environ.update(JEV_BACKEND="typesafe", JEV_MODEL="jev-preview")
         b = backend("open-jev", "my-ckpt")
