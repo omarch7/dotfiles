@@ -26,6 +26,9 @@ OPENJEV_THRESHOLDS = (0.65, 1.10, 1.40)
 # TypeSafe reports calibrated probabilities, so start from plain rounding. Not tuned yet: run
 # `model_hint replay --backend typesafe` and set JEV_EFFORT_THRESHOLDS if it reads high or low.
 TYPESAFE_THRESHOLDS = (0.5, 1.5, 2.5)
+# The router's Joey 1 also reports calibrated probabilities; same starting point, not tuned yet:
+# run `model_hint replay --backend router` and set JEV_EFFORT_THRESHOLDS if it reads high or low.
+ROUTER_THRESHOLDS = (0.5, 1.5, 2.5)
 
 QUESTIONS = {
     "model": {"type": "choice", "instructions": "Which assistant tier fits the work in this session best right now?",
@@ -60,7 +63,7 @@ class Backend:
     effort_thresholds: tuple[float, ...]
 
 
-BACKENDS = ("open-jev", "typesafe")
+BACKENDS = ("open-jev", "typesafe", "router")
 
 
 def _thresholds(raw: str | None, default: tuple[float, ...]) -> tuple[float, ...]:
@@ -83,6 +86,18 @@ def backend(name: str | None = None, model: str | None = None) -> Backend:
     if name == "open-jev":
         return Backend(name, env.get("OPENJEV_URL") or DEFAULT_URL, model or "open-jev", None,
                        _thresholds(env.get("JEV_EFFORT_THRESHOLDS"), OPENJEV_THRESHOLDS))
+    if name == "router":
+        # AI_MODEL_ROUTER_URL is the full endpoint, like OPENJEV_URL and TYPESAFE_URL; only the
+        # ANTHROPIC_BASE_URL fallback appends the path.
+        url = env.get("AI_MODEL_ROUTER_URL")
+        if not url:
+            base = env.get("ANTHROPIC_BASE_URL", "").rstrip("/")
+            if not base:
+                raise OpenJevError("set AI_MODEL_ROUTER_URL (or ANTHROPIC_BASE_URL) to use the router backend")
+            url = base + "/v1/systemone"
+        return Backend(name, url, model or "Joey 1",
+                       env.get("AI_MODEL_ROUTER_API_KEY") or env.get("ANTHROPIC_AUTH_TOKEN") or None,
+                       _thresholds(env.get("JEV_EFFORT_THRESHOLDS"), ROUTER_THRESHOLDS))
     raise OpenJevError(f"unknown JEV_BACKEND {name!r}; use one of {', '.join(BACKENDS)}")
 
 
