@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 
 from replay import count_changes, replay_session, sample_prompts
-from tests.fixtures import (HAIKU, StubOpenJev, assistant_text, assistant_tool, rd, tool_result, user,
-                            write_history, write_transcript)
+from tests.fixtures import (HAIKU, StubOpenJev, assistant_text, assistant_tool, rd, stripped_env,
+                            tool_result, user, write_history, write_transcript)
 
 PKG_DIR = str(Path(__file__).resolve().parent.parent)
 
@@ -24,7 +24,7 @@ class ReplayTest(unittest.TestCase):
         self._tmp.cleanup()
 
     def run_cli(self, args, url) -> str:
-        env = dict(os.environ, OPENJEV_URL=url)
+        env = stripped_env(OPENJEV_URL=url)
         return subprocess.run([sys.executable, PKG_DIR, *args], capture_output=True, text=True,
                               env=env, timeout=30).stdout
 

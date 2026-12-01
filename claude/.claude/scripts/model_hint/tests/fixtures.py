@@ -11,6 +11,19 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 _ids = itertools.count(1)
 
+# Every variable that steers backend selection. Tests must not depend on what the developer's
+# shell exports (e.g. JEV_BACKEND=router): these get stripped before each test process or run.
+BACKEND_ENV_VARS = ("JEV_BACKEND", "JEV_MODEL", "JEV_EFFORT_THRESHOLDS", "OPENJEV_URL",
+                    "TYPESAFE_URL", "TYPESAFE_API_KEY", "AI_MODEL_ROUTER_URL",
+                    "AI_MODEL_ROUTER_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
+
+
+def stripped_env(**overrides: str) -> dict[str, str]:
+    """The process environment with backend-selection variables removed, plus overrides."""
+    env = {k: v for k, v in os.environ.items() if k not in BACKEND_ENV_VARS}
+    env.update(overrides)
+    return env
+
 
 def _uuid() -> str:
     return f"00000000-0000-0000-0000-{next(_ids):012d}"

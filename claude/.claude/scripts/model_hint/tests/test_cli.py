@@ -13,7 +13,7 @@ from unittest import mock
 import cache
 from stability import State
 from tests.fixtures import (HAIKU, StubOpenJev, assistant_text, assistant_tool, closed_port_url,
-                            reading_response, user, write_transcript)
+                            reading_response, stripped_env, user, write_transcript)
 
 PKG_DIR = str(Path(__file__).resolve().parent.parent)
 
@@ -29,7 +29,7 @@ class CliTest(unittest.TestCase):
     def render_proc(self, path, url, model_id="claude-sonnet-5-5", sid="s1"):
         status = {"session_id": sid, "transcript_path": path, "model": {"id": model_id},
                   "effort": {"level": "high"}}
-        env = dict(os.environ, XDG_CACHE_HOME=self.tmp, OPENJEV_URL=url)
+        env = stripped_env(XDG_CACHE_HOME=self.tmp, OPENJEV_URL=url)
         return subprocess.run([sys.executable, PKG_DIR, "render"], input=json.dumps(status),
                               capture_output=True, text=True, env=env, timeout=30)
 
