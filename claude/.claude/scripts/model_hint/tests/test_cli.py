@@ -13,7 +13,7 @@ from unittest import mock
 import cache
 from stability import State
 from tests.fixtures import (HAIKU, StubOpenJev, assistant_text, assistant_tool, closed_port_url,
-                            reading_response, user, write_transcript)
+                            reading_response, stripped_env, user, write_transcript)
 
 PKG_DIR = str(Path(__file__).resolve().parent.parent)
 
@@ -29,7 +29,7 @@ class CliTest(unittest.TestCase):
     def render_proc(self, path, url, model_id="claude-sonnet-5-5", sid="s1"):
         status = {"session_id": sid, "transcript_path": path, "model": {"id": model_id},
                   "effort": {"level": "high"}}
-        env = dict(os.environ, XDG_CACHE_HOME=self.tmp, OPENJEV_URL=url)
+        env = stripped_env(XDG_CACHE_HOME=self.tmp, OPENJEV_URL=url)
         return subprocess.run([sys.executable, PKG_DIR, "render"], input=json.dumps(status),
                               capture_output=True, text=True, env=env, timeout=30)
 
@@ -133,6 +133,18 @@ class CliTest(unittest.TestCase):
             entry = cache.load("w1")
         self.assertEqual((entry.turn_key, entry.error), (end["uuid"], True))
         self.assertFalse((self.cache_dir_in() / "w1.pending").exists())
+
+    def test_cli_error_for_missing_router_url_is_clean(self):
+        env = dict(os.environ, JEV_BACKEND="router")
+        for var in ("AI_MODEL_ROUTER_URL", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"):
+            env.pop(var, None)
+        res = subprocess.run([sys.executable, PKG_DIR, "replay", "/dev/null"],
+                             capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(res.returncode, 1)
+        self.assertNotIn("Traceback", res.stderr)
+        self.assertEqual(res.stderr,
+                         "model_hint: set AI_MODEL_ROUTER_URL (or ANTHROPIC_BASE_URL) "
+                         "to use the router backend\n")
 
 
 if __name__ == "__main__":

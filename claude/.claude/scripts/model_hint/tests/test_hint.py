@@ -13,10 +13,13 @@ GRAY = "\033[38;5;245m"
 RESET = "\033[0m"
 
 
-def S(tier: str, lvl: int, p: float = .8) -> State:
+def S(tier: str, lvl: int, p: float = .8, floor: float | None = None) -> State:
     rest = (1 - p) / 2
     probs = {t: (p if t == tier else rest) for t in ("haiku", "sonnet", "opus")}
-    return State(probs, float(lvl), tier, lvl)
+    args = [probs, float(lvl), tier, lvl]
+    if floor is not None:
+        args.append(floor)
+    return State(*args)
 
 
 class HintTest(unittest.TestCase):
@@ -31,7 +34,11 @@ class HintTest(unittest.TestCase):
                  ((S("opus", 2), "sonnet", None), "⇡ Opus", AMBER),
                  ((S("sonnet", 0), "sonnet", None), "✓ right fit", GREEN),
                  ((S("opus", 2, p=.40), "sonnet", 2), "⇡ Opus · high", GRAY),
-                 ((S("opus", 2, p=.50), "sonnet", 2), "⇡ Opus · high", AMBER)]
+                 ((S("opus", 2, p=.50), "sonnet", 2), "⇡ Opus · high", AMBER),
+                 # the grey threshold is the state's own confidence floor, not a global constant
+                 ((S("opus", 2, p=.42), "sonnet", 2), "⇡ Opus · high", GRAY),
+                 ((S("opus", 2, p=.42, floor=.40), "sonnet", 2), "⇡ Opus · high", AMBER),
+                 ((S("opus", 2, p=.38, floor=.40), "sonnet", 2), "⇡ Opus · high", GRAY)]
         for args, text, colour in cases:
             with self.subTest(text=text, args=args[1:]):
                 coloured, plain = render_hint(*args)

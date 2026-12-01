@@ -8,9 +8,18 @@ import unittest
 from unittest import mock
 
 from openjev import OpenJevError, Reading, ask
-from tests.fixtures import StubOpenJev, closed_port_url, reading_response
+from tests.fixtures import BACKEND_ENV_VARS, StubOpenJev, closed_port_url, reading_response
 
 R = reading_response({"haiku": .1, "sonnet": .7, "opus": .2}, [.1, .2, .6, .1], 1.7)
+
+
+class OpenJevTest(unittest.TestCase):
+    def setUp(self):
+        # ask() resolves a backend from the environment when no explicit one is given; strip
+        # whatever the shell exports so these tests always exercise the open-jev defaults.
+        patcher = mock.patch.dict(os.environ, {k: "" for k in BACKEND_ENV_VARS})
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
 
 
@@ -31,7 +40,6 @@ def raw_server(reply: bytes) -> str:
     return f"http://127.0.0.1:{srv.getsockname()[1]}/v1/systemone"
 
 
-class OpenJevTest(unittest.TestCase):
     def test_request_shape_and_parse(self):
         with StubOpenJev([R]) as stub:
             r = ask("S", url=stub.url)

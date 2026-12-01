@@ -22,7 +22,7 @@ from collections import Counter
 import cache
 from cache import CacheEntry
 from hint import EFFORT_NAMES, current_tier, effort_index, render_hint
-from openjev import BACKENDS, TIERS, OpenJevError, ask, backend
+from openjev import BACKENDS, REQUIRED_KEY, TIERS, OpenJevError, ask, backend
 from replay import count_changes, raw_pick, replay_session, sample_prompts
 from stability import update
 from summary import Signals, build_summary, format_summary
@@ -101,9 +101,13 @@ def _backend_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _asker(opts: argparse.Namespace):
-    using = backend(opts.backend, opts.model)
-    if using.name == "typesafe" and not using.api_key:
-        sys.exit("model_hint: set TYPESAFE_API_KEY to use the typesafe backend")
+    try:
+        using = backend(opts.backend, opts.model)
+    except OpenJevError as error:
+        sys.exit(f"model_hint: {error}")
+    required = REQUIRED_KEY.get(using.name)
+    if required and not using.api_key:
+        sys.exit(f"model_hint: set {required} to use the {using.name} backend")
     print(f"# backend={using.name} model={using.model}", file=sys.stderr)
     return lambda state: ask(state, timeout=TOOL_TIMEOUT, using=using)
 

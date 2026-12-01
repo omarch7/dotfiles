@@ -4,13 +4,16 @@ import os
 import unittest
 from unittest import mock
 
-from openjev import OPENJEV_THRESHOLDS, TYPESAFE_THRESHOLDS, TYPESAFE_URL, OpenJevError, ask, backend
+from openjev import (OPENJEV_CONFIDENCE_FLOOR, OPENJEV_THRESHOLDS, ROUTER_CONFIDENCE_FLOOR,
+                     ROUTER_THRESHOLDS, TYPESAFE_CONFIDENCE_FLOOR, TYPESAFE_THRESHOLDS, TYPESAFE_URL,
+                     OpenJevError, ask, backend)
 from stability import State, update
 from tests.fixtures import StubOpenJev, closed_port_url, reading_response
 
 R = reading_response({"haiku": .1, "sonnet": .7, "opus": .2}, [.1, .2, .6, .1], 2.0)
 CLEAN = {k: "" for k in ("JEV_BACKEND", "JEV_MODEL", "JEV_EFFORT_THRESHOLDS", "OPENJEV_URL",
-                         "TYPESAFE_URL", "TYPESAFE_API_KEY")}
+                         "TYPESAFE_URL", "TYPESAFE_API_KEY", "AI_MODEL_ROUTER_URL",
+                         "AI_MODEL_ROUTER_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")}
 
 
 class BackendTest(unittest.TestCase):
@@ -54,6 +57,65 @@ class BackendTest(unittest.TestCase):
         os.environ["JEV_BACKEND"] = "gpt"
         with self.assertRaises(OpenJevError):
             backend()
+
+    def test_confidence_floor_follows_backend(self):
+        os.environ.update(AI_MODEL_ROUTER_URL="https://router.example/v1/systemone",
+                          AI_MODEL_ROUTER_API_KEY="k", TYPESAFE_API_KEY="k")
+        self.assertEqual(backend().confidence_floor, OPENJEV_CONFIDENCE_FLOOR)
+        self.assertEqual(backend("typesafe").confidence_floor, TYPESAFE_CONFIDENCE_FLOOR)
+        self.assertEqual(backend("router").confidence_floor, ROUTER_CONFIDENCE_FLOOR)
+
+    def test_router_defaults(self):
+        os.environ.update(JEV_BACKEND="router", AI_MODEL_ROUTER_URL="https://router.example/v1/systemone",
+                          AI_MODEL_ROUTER_API_KEY="k")
+        b = backend()
+        self.assertEqual((b.name, b.url, b.model, b.api_key, b.effort_thresholds),
+                         ("router", "https://router.example/v1/systemone", "Joey 1", "k",
+                          ROUTER_THRESHOLDS))
+
+    def test_router_falls_back_to_anthropic_base_url(self):
+        os.environ.update(JEV_BACKEND="router", ANTHROPIC_BASE_URL="https://gw.example/",
+                          AI_MODEL_ROUTER_API_KEY="k")
+        self.assertEqual(backend().url, "https://gw.example/v1/systemone")
+
+    def test_router_without_any_url_raises(self):
+        os.environ["JEV_BACKEND"] = "router"
+        with self.assertRaisesRegex(OpenJevError, "AI_MODEL_ROUTER_URL"):
+            backend()
+
+    def test_router_uses_auth_token_as_key_fallback(self):
+        os.environ.update(JEV_BACKEND="router", AI_MODEL_ROUTER_URL="https://router.example/v1/systemone",
+                          ANTHROPIC_AUTH_TOKEN="tok")
+        self.assertEqual(backend().api_key, "tok")
+
+    def test_router_model_overridable(self):
+        os.environ.update(JEV_BACKEND="router", JEV_MODEL="joey-2",
+                          AI_MODEL_ROUTER_URL="https://router.example/v1/systemone",
+                          AI_MODEL_ROUTER_API_KEY="k")
+        self.assertEqual(backend().model, "joey-2")
+
+    def test_router_threshold_override(self):
+        # Regression pin: JEV_EFFORT_THRESHOLDS must override the router default like it does
+        # for the other backends (covered indirectly before; made explicit on review).
+        os.environ.update(JEV_BACKEND="router", JEV_EFFORT_THRESHOLDS="0.6,1.1,1.9",
+                          AI_MODEL_ROUTER_URL="https://router.example/v1/systemone",
+                          AI_MODEL_ROUTER_API_KEY="k")
+        self.assertEqual(backend().effort_thresholds, (0.6, 1.1, 1.9))
+
+    def test_router_without_key_fails_before_network(self):
+        os.environ.update(JEV_BACKEND="router", AI_MODEL_ROUTER_URL=closed_port_url())
+        with self.assertRaisesRegex(OpenJevError, "AI_MODEL_ROUTER_API_KEY"):
+            ask("S")
+
+    def test_router_sends_bearer_and_model(self):
+        os.environ.update(JEV_BACKEND="router", AI_MODEL_ROUTER_API_KEY="secret")
+        with StubOpenJev([R]) as stub:
+            os.environ["AI_MODEL_ROUTER_URL"] = stub.url
+            reading = ask("S")
+        self.assertEqual(stub.requests[0]["model"], "Joey 1")
+        self.assertEqual(stub.headers[0].get("Authorization"), "Bearer secret")
+        self.assertEqual(reading.effort_thresholds, ROUTER_THRESHOLDS)
+        self.assertEqual(reading.confidence_floor, ROUTER_CONFIDENCE_FLOOR)
 
     def test_arguments_beat_environment(self):
         os.environ.update(JEV_BACKEND="typesafe", JEV_MODEL="jev-preview")
