@@ -13,7 +13,7 @@ _ids = itertools.count(1)
 
 # Every variable that steers backend selection. Tests must not depend on what the developer's
 # shell exports (e.g. JEV_BACKEND=router): these get stripped before each test process or run.
-BACKEND_ENV_VARS = ("JEV_BACKEND", "JEV_MODEL", "JEV_EFFORT_THRESHOLDS", "OPENJEV_URL",
+BACKEND_ENV_VARS = ("JEV_BACKEND", "JEV_MODEL", "JEV_EFFORT_THRESHOLDS", "JEV_MODEL_CLASSES", "OPENJEV_URL",
                     "TYPESAFE_URL", "TYPESAFE_API_KEY", "AI_MODEL_ROUTER_URL",
                     "AI_MODEL_ROUTER_API_KEY", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN")
 
