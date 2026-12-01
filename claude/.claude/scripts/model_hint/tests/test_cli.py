@@ -134,6 +134,18 @@ class CliTest(unittest.TestCase):
         self.assertEqual((entry.turn_key, entry.error), (end["uuid"], True))
         self.assertFalse((self.cache_dir_in() / "w1.pending").exists())
 
+    def test_cli_error_for_missing_router_url_is_clean(self):
+        env = dict(os.environ, JEV_BACKEND="router")
+        for var in ("AI_MODEL_ROUTER_URL", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"):
+            env.pop(var, None)
+        res = subprocess.run([sys.executable, PKG_DIR, "replay", "/dev/null"],
+                             capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(res.returncode, 1)
+        self.assertNotIn("Traceback", res.stderr)
+        self.assertEqual(res.stderr,
+                         "model_hint: set AI_MODEL_ROUTER_URL (or ANTHROPIC_BASE_URL) "
+                         "to use the router backend\n")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,10 @@
 """Ask a Jev decision model which model tier and effort fit a session summary.
 
-Two backends share the same /v1/systemone contract:
+Three backends share the same /v1/systemone contract:
   open-jev  the local Open-Jev server (default)
   typesafe  TypeSafe's hosted Jev, authenticated with TYPESAFE_API_KEY
+  router    HelloFresh's AI Model Router decision model Joey 1, authenticated
+            with AI_MODEL_ROUTER_API_KEY (falls back to ANTHROPIC_AUTH_TOKEN)
 
 Pick one with JEV_BACKEND and, optionally, the model id with JEV_MODEL.
 """

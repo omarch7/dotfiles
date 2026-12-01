@@ -85,6 +85,14 @@ class BackendTest(unittest.TestCase):
                           AI_MODEL_ROUTER_API_KEY="k")
         self.assertEqual(backend().model, "joey-2")
 
+    def test_router_threshold_override(self):
+        # Regression pin: JEV_EFFORT_THRESHOLDS must override the router default like it does
+        # for the other backends (covered indirectly before; made explicit on review).
+        os.environ.update(JEV_BACKEND="router", JEV_EFFORT_THRESHOLDS="0.6,1.1,1.9",
+                          AI_MODEL_ROUTER_URL="https://router.example/v1/systemone",
+                          AI_MODEL_ROUTER_API_KEY="k")
+        self.assertEqual(backend().effort_thresholds, (0.6, 1.1, 1.9))
+
     def test_router_without_key_fails_before_network(self):
         os.environ.update(JEV_BACKEND="router", AI_MODEL_ROUTER_URL=closed_port_url())
         with self.assertRaisesRegex(OpenJevError, "AI_MODEL_ROUTER_API_KEY"):

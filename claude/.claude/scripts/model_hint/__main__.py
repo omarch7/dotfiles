@@ -101,7 +101,10 @@ def _backend_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _asker(opts: argparse.Namespace):
-    using = backend(opts.backend, opts.model)
+    try:
+        using = backend(opts.backend, opts.model)
+    except OpenJevError as error:
+        sys.exit(f"model_hint: {error}")
     required = REQUIRED_KEY.get(using.name)
     if required and not using.api_key:
         sys.exit(f"model_hint: set {required} to use the {using.name} backend")
