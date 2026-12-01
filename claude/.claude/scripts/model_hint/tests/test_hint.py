@@ -85,6 +85,13 @@ class CurrentTierTest(unittest.TestCase):
         with mock.patch.dict(os.environ, stripped_env()):
             self.assertIsNone(current_tier("totally-unknown-model"))
 
+    def test_current_tier_decodes_gateway_router_ids(self):
+        # the id Claude Code's gateway form reports: claude-router-<hex of display name>[1m]
+        with mock.patch.dict(os.environ, stripped_env()):
+            self.assertEqual(current_tier("claude-router-474c4d20352e3320466c617368[1m]"), "haiku")
+            self.assertEqual(
+                current_tier("claude-router-436c6175646520536f6e6e657420352e35"), "sonnet")  # "Claude Sonnet 5.5"
+
 
 if __name__ == "__main__":
     unittest.main()

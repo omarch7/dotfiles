@@ -8,8 +8,14 @@ JEV_MODEL_CLASSES="Name=class,Name=class", which merges over the seed.
 from __future__ import annotations
 
 import os
+import re
 
 CLASSES = ("haiku", "sonnet", "opus")
+
+# Claude Code's gateway list reports router models as claude-router-<hex of the display
+# name>, optionally with an ANSI-style [1m] suffix; the status line sees that form.
+_ROUTER_HEX = re.compile(r"claude-router-([0-9a-f]+)")
+_BRACKET_SUFFIX = re.compile(r"\[\d+m\]$")
 
 SEED: dict[str, str] = {
     "fast": "haiku", "deepseek v4 flash": "haiku", "deepseek v4.1 flash": "haiku",
@@ -32,8 +38,23 @@ def parse_overrides(raw: str | None) -> dict[str, str]:
     return merged
 
 
+def decode_router_id(model_id: str | None) -> str | None:
+    """The display name behind Claude Code's encoded gateway id, or the id itself."""
+    if not model_id:
+        return model_id
+    name = _BRACKET_SUFFIX.sub("", model_id.strip())
+    match = _ROUTER_HEX.fullmatch(name)
+    if match:
+        try:
+            name = bytes.fromhex(match.group(1)).decode("utf-8", "replace")
+        except ValueError:
+            pass
+    return name
+
+
 def class_for(model_id: str | None, overrides: dict[str, str] | None = None) -> str | None:
     """The class of an exact (case-insensitive) model id, or None when unknown."""
     if overrides is None:
         overrides = parse_overrides(os.environ.get("JEV_MODEL_CLASSES"))
-    return {**SEED, **overrides}.get((model_id or "").strip().lower())
+    name = (decode_router_id(model_id) or "").lower()
+    return {**SEED, **overrides}.get(name)

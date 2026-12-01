@@ -1,7 +1,7 @@
 """Compare the recommendation with the current model/effort and render the coloured hint."""
 from __future__ import annotations
 
-from classes import class_for
+from classes import class_for, decode_router_id
 from stability import TIER_ORDER, State, confidence
 
 GREEN = "\033[38;2;152;195;121m"
@@ -20,10 +20,11 @@ MAX_EFFORT_BY_TIER = {"haiku": 3, "sonnet": 3, "opus": 3}
 
 
 def current_tier(model_id: str | None) -> str | None:
-    grouped = class_for(model_id)
+    name = decode_router_id(model_id)
+    grouped = class_for(name)
     if grouped:
         return grouped
-    lowered = (model_id or "").lower()
+    lowered = (name or "").lower()
     return next((tier for tier in TIER_ORDER if tier in lowered), None)
 
 

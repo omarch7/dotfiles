@@ -4,7 +4,7 @@ import os
 import unittest
 from unittest import mock
 
-from classes import class_for, parse_overrides
+from classes import class_for, decode_router_id, parse_overrides
 from tests.fixtures import stripped_env
 
 
@@ -40,6 +40,18 @@ class ClassForTest(unittest.TestCase):
 
     def test_class_for_explicit_overrides_beat_seed(self):
         self.assertEqual(class_for("GLM 5.3", overrides={"glm 5.3": "opus"}), "opus")
+
+    def test_class_for_decodes_gateway_router_ids(self):
+        # Claude Code's gateway list reports ids as claude-router-<hex of the display name>,
+        # optionally with an ANSI-style [1m] suffix; the status line sees that form.
+        self.assertEqual(decode_router_id("claude-router-474c4d20352e3320466c617368[1m]"), "GLM 5.3 Flash")
+        self.assertEqual(decode_router_id("claude-router-474c4d20352e33"), "GLM 5.3")
+        self.assertEqual(decode_router_id("GLM 5.3[1m]"), "GLM 5.3")
+        self.assertEqual(decode_router_id("claude-sonnet-5-5"), "claude-sonnet-5-5")
+        self.assertIsNone(decode_router_id(None))
+        self.assertEqual(class_for("claude-router-474c4d20352e3320466c617368[1m]"), "haiku")
+        self.assertEqual(class_for("GLM 5.3[1m]"), "sonnet")
+        self.assertIsNone(class_for("claude-router-zz[1m]"))  # undecodable hex keeps the id unclassed
 
 
 if __name__ == "__main__":
