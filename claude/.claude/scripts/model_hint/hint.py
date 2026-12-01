@@ -11,7 +11,9 @@ BLUE_DIM = "\033[2;38;2;97;175;239m"
 GRAY = "\033[38;5;245m"
 RESET = "\033[0m"
 
-TIER_LABEL = {"haiku": "Haiku", "sonnet": "Sonnet", "opus": "Opus"}
+# The class is context, not a verdict: which model fills it (GLM vs Sonnet, say) is the
+# reader's call, so the label shows the group with a few examples. Effort is the headline.
+CLASS_EXAMPLES = {"haiku": "(Haiku, GLM Flash)", "sonnet": "(Sonnet, GLM, DeepSeek)", "opus": "(Opus, Kimi Pro)"}
 EFFORT_NAMES = ["low", "medium", "high", "xhigh"]
 EFFORT_INDEX = {"low": 0, "medium": 1, "high": 2, "xhigh": 3, "max": 4}
 MAX_EFFORT_BY_TIER = {"haiku": 3, "sonnet": 3, "opus": 3}
@@ -35,9 +37,9 @@ def render_hint(state: State, cur_tier: str, cur_effort: int | None) -> tuple[st
     dm = TIER_ORDER[rec_tier] - TIER_ORDER[cur_tier]
     de = 0 if cur_effort is None else rec_effort - cur_effort
 
-    target = TIER_LABEL[rec_tier] if cur_effort is None else f"{TIER_LABEL[rec_tier]} · {EFFORT_NAMES[rec_effort]}"
+    target = f"{CLASS_EXAMPLES[rec_tier]} · {EFFORT_NAMES[rec_effort]}"
     if dm == 0 and de == 0:
-        colour, plain = GREEN, "✓ right fit"
+        colour, plain = GREEN, f"✓ {target}"
     elif dm >= 2 or de >= 3:
         colour, plain = RED, f"⇡⇡ {target}"
     elif dm > 0 or de > 0:

@@ -33,7 +33,7 @@ if [[ -z "$base_url" ]]; then
     PROVIDER=claude
     PROVIDER_ICON='󰛄'
     C_ACCENT='\033[38;2;199;141;136m'  # Anthropic orange
-elif [[ "$base_url" == *hellofresh.io* ]]; then
+elif [[ "$base_url" == *ai-model-router* ]]; then
     PROVIDER=router
     PROVIDER_ICON='󰧑'
     C_ACCENT='\033[38;5;74m'  # Bedrock blue

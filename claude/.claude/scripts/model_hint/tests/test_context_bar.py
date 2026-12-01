@@ -53,12 +53,12 @@ class ContextBarTest(unittest.TestCase):
     def test_line1_shows_effort_and_hint(self):
         line1 = strip(self.run_bar().splitlines()[0])
         self.assertIn("Sonnet 5.5 · high", line1)
-        self.assertTrue(line1.endswith("│ ⇡ Opus · high"), line1)
+        self.assertTrue(line1.endswith("│ ⇡ (Opus, Kimi Pro) · high"), line1)
 
     def test_hint_on_router(self):
-        line1 = strip(self.run_bar(extra_env={"ANTHROPIC_BASE_URL": "https://router.hellofresh.io"}).splitlines()[0])
+        line1 = strip(self.run_bar(extra_env={"ANTHROPIC_BASE_URL": "https://ai-model-router-api.example.com"}).splitlines()[0])
         self.assertIn("Sonnet 5.5 · high", line1)
-        self.assertTrue(line1.endswith("│ ⇡ Opus · high"), line1)
+        self.assertTrue(line1.endswith("│ ⇡ (Opus, Kimi Pro) · high"), line1)
 
     def test_no_hint_on_local_provider(self):
         line1 = strip(self.run_bar(extra_env={"ANTHROPIC_BASE_URL": "http://localhost:1"}).splitlines()[0])
