@@ -54,7 +54,7 @@ class CliTest(unittest.TestCase):
         with StubOpenJev([HAIKU]) as stub:
             out1 = self.render(p, stub.url)
             out2 = self.render(p, stub.url)
-        self.assertEqual(out1.splitlines()[1], "⇣ Haiku · low")
+        self.assertEqual(out1.splitlines()[1], "⇣ (Haiku, GLM Flash) · low")
         self.assertEqual(out1, out2)
         self.assertEqual(len(stub.requests), 1)
 
@@ -64,7 +64,7 @@ class CliTest(unittest.TestCase):
         with StubOpenJev([HAIKU]) as stub:
             self.render(p, stub.url)
             p = write_transcript(self.tmp, es + [user("next"), assistant_tool("Bash", {"command": "ls"}, "t")])
-            self.assertEqual(self.render(p, stub.url).splitlines()[1], "⇣ Haiku · low")
+            self.assertEqual(self.render(p, stub.url).splitlines()[1], "⇣ (Haiku, GLM Flash) · low")
             self.assertEqual(len(stub.requests), 1)
             p = write_transcript(self.tmp, es + [user("next"), assistant_text("ok")])
             self.render(p, stub.url)
@@ -88,14 +88,14 @@ class CliTest(unittest.TestCase):
         (self.cache_dir_in() / "s1.json").write_text("{not json")
         with StubOpenJev([HAIKU]) as stub:
             p = write_transcript(self.tmp, [user("q"), assistant_text("a")])
-            self.assertEqual(self.render(p, stub.url).splitlines()[1], "⇣ Haiku · low")
+            self.assertEqual(self.render(p, stub.url).splitlines()[1], "⇣ (Haiku, GLM Flash) · low")
 
     def test_sessions_are_separate_and_ids_sanitized(self):
         p = write_transcript(self.tmp, [user("q"), assistant_text("a")])
         opus = reading_response({"haiku": .02, "sonnet": .08, "opus": .9}, [.02, .03, .9, .05], 1.2)
         with StubOpenJev([HAIKU]) as a, StubOpenJev([opus]) as b:
-            self.assertEqual(self.render(p, a.url, sid="s1").splitlines()[1], "⇣ Haiku · low")
-            self.assertEqual(self.render(p, b.url, sid="s2").splitlines()[1], "⇡ Opus · high")
+            self.assertEqual(self.render(p, a.url, sid="s1").splitlines()[1], "⇣ (Haiku, GLM Flash) · low")
+            self.assertEqual(self.render(p, b.url, sid="s2").splitlines()[1], "⇡ (Opus, Kimi Pro) · high")
             self.render(p, a.url, sid="../../evil")
         names = {f.name for f in self.cache_dir_in().iterdir()}
         self.assertTrue({"s1.json", "s2.json", "______evil.json"} <= names)
@@ -117,7 +117,7 @@ class CliTest(unittest.TestCase):
         t = time.monotonic()
         out = self.render(p, closed_port_url())
         self.assertLess(time.monotonic() - t, 0.5)
-        self.assertEqual(out.splitlines()[1], "⇡ Opus · high")
+        self.assertEqual(out.splitlines()[1], "⇡ (Opus, Kimi Pro) · high")
 
     def test_worker_crash_is_cached_as_error(self):
         import importlib.util
