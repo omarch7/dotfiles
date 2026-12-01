@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import unittest
 
+from openjev import OPENJEV_CONFIDENCE_FLOOR, ROUTER_CONFIDENCE_FLOOR, ROUTER_THRESHOLDS, Reading
 from stability import State, confidence, update
 from tests.fixtures import rd
 
@@ -53,9 +54,18 @@ class StabilityTest(unittest.TestCase):
         st = update(seeded(.1, .8, .1, "sonnet"), rd(.6, .3, .1, score=0.2), smooth=False)
         self.assertEqual((st.shown_tier, st.shown_effort), ("haiku", 0))
 
+    def test_confidence_floor_travels_with_the_reading(self):
+        self.assertEqual(update(State(), rd(.1, .8, .1)).confidence_floor, OPENJEV_CONFIDENCE_FLOOR)
+        router = Reading({"haiku": .1, "sonnet": .8, "opus": .1}, [.1, .7, .1, .1], 1.0,
+                         ROUTER_THRESHOLDS, ROUTER_CONFIDENCE_FLOOR)
+        self.assertEqual(update(State(), router).confidence_floor, ROUTER_CONFIDENCE_FLOOR)
+
     def test_roundtrip_and_bad_input(self):
         st = seeded(.1, .8, .1, "sonnet")
         self.assertEqual(State.from_dict(st.to_dict()), st)
+        # a cache written before the confidence floor existed still loads, with the Open-Jev default
+        stripped = {k: v for k, v in st.to_dict().items() if k != "confidence_floor"}
+        self.assertEqual(State.from_dict(stripped), st)
         self.assertEqual(State.from_dict({"junk": 1}), State())
         self.assertEqual(State.from_dict(None), State())
         self.assertEqual(State.from_dict({"shown_tier": "gpt", "shown_effort": 1,

@@ -32,6 +32,14 @@ TYPESAFE_THRESHOLDS = (0.5, 1.5, 2.5)
 # run `model_hint replay --backend router` and set JEV_EFFORT_THRESHOLDS if it reads high or low.
 ROUTER_THRESHOLDS = (0.5, 1.5, 2.5)
 
+# Below this smoothed top-tier probability the hint renders grey. Per backend, because it depends
+# on how sharp the model's probabilities are: Open-Jev's top-tier probability has a median of ~0.63
+# on real sessions, while TypeSafe and the router are properly calibrated and much flatter
+# (the router's median is ~0.46), so an Open-Jev-tuned floor would grey out nearly every turn.
+OPENJEV_CONFIDENCE_FLOOR = 0.45
+TYPESAFE_CONFIDENCE_FLOOR = 0.40
+ROUTER_CONFIDENCE_FLOOR = 0.40
+
 QUESTIONS = {
     "model": {"type": "choice", "instructions": "Which assistant tier fits the work in this session best right now?",
               "criteria": {"haiku": "Quick, mechanical or lookup tasks: renames, small edits, simple questions, running a command.",
@@ -54,6 +62,7 @@ class Reading:
     effort_probs: list[float]
     effort_score: float
     effort_thresholds: tuple[float, ...] = OPENJEV_THRESHOLDS
+    confidence_floor: float = OPENJEV_CONFIDENCE_FLOOR
 
 
 @dataclass(frozen=True)
@@ -63,6 +72,7 @@ class Backend:
     model: str
     api_key: str | None
     effort_thresholds: tuple[float, ...]
+    confidence_floor: float = OPENJEV_CONFIDENCE_FLOOR
 
 
 BACKENDS = ("open-jev", "typesafe", "router")
@@ -86,10 +96,12 @@ def backend(name: str | None = None, model: str | None = None) -> Backend:
     if name == "typesafe":
         return Backend(name, env.get("TYPESAFE_URL") or TYPESAFE_URL, model or "jev-latest",
                        env.get("TYPESAFE_API_KEY") or None,
-                       _thresholds(env.get("JEV_EFFORT_THRESHOLDS"), TYPESAFE_THRESHOLDS))
+                       _thresholds(env.get("JEV_EFFORT_THRESHOLDS"), TYPESAFE_THRESHOLDS),
+                       TYPESAFE_CONFIDENCE_FLOOR)
     if name == "open-jev":
         return Backend(name, env.get("OPENJEV_URL") or DEFAULT_URL, model or "open-jev", None,
-                       _thresholds(env.get("JEV_EFFORT_THRESHOLDS"), OPENJEV_THRESHOLDS))
+                       _thresholds(env.get("JEV_EFFORT_THRESHOLDS"), OPENJEV_THRESHOLDS),
+                       OPENJEV_CONFIDENCE_FLOOR)
     if name == "router":
         # AI_MODEL_ROUTER_URL is the full endpoint, like OPENJEV_URL and TYPESAFE_URL; only the
         # ANTHROPIC_BASE_URL fallback appends the path.
@@ -101,7 +113,8 @@ def backend(name: str | None = None, model: str | None = None) -> Backend:
             url = base + "/v1/systemone"
         return Backend(name, url, model or "Joey 1",
                        env.get("AI_MODEL_ROUTER_API_KEY") or env.get("ANTHROPIC_AUTH_TOKEN") or None,
-                       _thresholds(env.get("JEV_EFFORT_THRESHOLDS"), ROUTER_THRESHOLDS))
+                       _thresholds(env.get("JEV_EFFORT_THRESHOLDS"), ROUTER_THRESHOLDS),
+                       ROUTER_CONFIDENCE_FLOOR)
     raise OpenJevError(f"unknown JEV_BACKEND {name!r}; use one of {', '.join(BACKENDS)}")
 
 
@@ -134,6 +147,7 @@ def ask(state: str, url: str | None = None, timeout: float = 3.0, using: Backend
             effort_probs=[float(effort["probabilities"][str(i)]) for i in range(n_levels)],
             effort_score=float(effort["score"]),
             effort_thresholds=target.effort_thresholds,
+            confidence_floor=target.confidence_floor,
         )
     except (KeyError, TypeError, ValueError) as error:
         raise OpenJevError(f"unexpected response: {error}") from error

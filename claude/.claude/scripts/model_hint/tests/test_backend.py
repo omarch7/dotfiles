@@ -4,7 +4,9 @@ import os
 import unittest
 from unittest import mock
 
-from openjev import OPENJEV_THRESHOLDS, ROUTER_THRESHOLDS, TYPESAFE_THRESHOLDS, TYPESAFE_URL, OpenJevError, ask, backend
+from openjev import (OPENJEV_CONFIDENCE_FLOOR, OPENJEV_THRESHOLDS, ROUTER_CONFIDENCE_FLOOR,
+                     ROUTER_THRESHOLDS, TYPESAFE_CONFIDENCE_FLOOR, TYPESAFE_THRESHOLDS, TYPESAFE_URL,
+                     OpenJevError, ask, backend)
 from stability import State, update
 from tests.fixtures import StubOpenJev, closed_port_url, reading_response
 
@@ -56,6 +58,13 @@ class BackendTest(unittest.TestCase):
         with self.assertRaises(OpenJevError):
             backend()
 
+    def test_confidence_floor_follows_backend(self):
+        os.environ.update(AI_MODEL_ROUTER_URL="https://router.example/v1/systemone",
+                          AI_MODEL_ROUTER_API_KEY="k", TYPESAFE_API_KEY="k")
+        self.assertEqual(backend().confidence_floor, OPENJEV_CONFIDENCE_FLOOR)
+        self.assertEqual(backend("typesafe").confidence_floor, TYPESAFE_CONFIDENCE_FLOOR)
+        self.assertEqual(backend("router").confidence_floor, ROUTER_CONFIDENCE_FLOOR)
+
     def test_router_defaults(self):
         os.environ.update(JEV_BACKEND="router", AI_MODEL_ROUTER_URL="https://router.example/v1/systemone",
                           AI_MODEL_ROUTER_API_KEY="k")
@@ -106,6 +115,7 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(stub.requests[0]["model"], "Joey 1")
         self.assertEqual(stub.headers[0].get("Authorization"), "Bearer secret")
         self.assertEqual(reading.effort_thresholds, ROUTER_THRESHOLDS)
+        self.assertEqual(reading.confidence_floor, ROUTER_CONFIDENCE_FLOOR)
 
     def test_arguments_beat_environment(self):
         os.environ.update(JEV_BACKEND="typesafe", JEV_MODEL="jev-preview")

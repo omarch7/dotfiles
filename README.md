@@ -263,7 +263,7 @@ The status line (`claude/.claude/scripts/context-bar.sh`) shows the current effo
 | `⇡ Sonnet · high` | amber | Step up one notch |
 | `⇡⇡ Opus · high` | red | Big step up (Haiku → Opus, or low → xhigh) |
 | `⇣ Haiku · low` | dim blue | Could go cheaper (kept quiet: switching mid-session drops the prompt cache) |
-| any | gray | Open-Jev isn't confident |
+| any | gray | The backend isn't confident (each backend has its own confidence floor) |
 
 It recalculates once per finished turn, in the background, and smooths across turns so it doesn't flip-flop. It hides itself when the Jev backend is unreachable, on local providers and before the first turn ends.
 
