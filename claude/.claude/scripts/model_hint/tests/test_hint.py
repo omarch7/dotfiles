@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import os
 import unittest
+from unittest import mock
 
 from hint import current_tier, effort_index, render_hint
 from stability import State
+from tests.fixtures import stripped_env
 
 GREEN = "\033[38;2;152;195;121m"
 AMBER = "\033[38;2;229;192;123m"
@@ -56,6 +59,27 @@ class HintTest(unittest.TestCase):
         self.assertEqual(effort_index("xhigh"), 3)
         self.assertIsNone(effort_index(None))
         self.assertIsNone(effort_index("turbo"))
+
+
+class CurrentTierTest(unittest.TestCase):
+    def test_router_models_class_via_table(self):
+        with mock.patch.dict(os.environ, stripped_env()):
+            self.assertEqual(current_tier("GLM 5.3"), "sonnet")
+            self.assertEqual(current_tier("Kimi K3.1 Pro"), "opus")
+            self.assertEqual(current_tier("DeepSeek V4 Flash"), "haiku")
+
+    def test_anthropic_substring_rule_unchanged(self):
+        with mock.patch.dict(os.environ, stripped_env()):
+            self.assertEqual(current_tier("Claude Sonnet 5.5"), "sonnet")
+            self.assertEqual(current_tier("claude-opus-5-5"), "opus")
+
+    def test_env_override_flows_through(self):
+        with mock.patch.dict(os.environ, stripped_env(JEV_MODEL_CLASSES="Claude Sonnet 5.5=opus")):
+            self.assertEqual(current_tier("Claude Sonnet 5.5"), "opus")
+
+    def test_current_tier_unknown_is_none(self):
+        with mock.patch.dict(os.environ, stripped_env()):
+            self.assertIsNone(current_tier("totally-unknown-model"))
 
 
 if __name__ == "__main__":
