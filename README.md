@@ -308,9 +308,9 @@ starship/.config/
 
 `tmux/.tmux/scripts/detect-theme.sh` is the hub: it detects light/dark (macOS, WSL2, and Omarchy's `light.mode` marker) and syncs the catppuccin flavor across tmux, starship, lsd, bat, glow, Claude Code, television, and btop. A state file gates re-runs, so repeat fires are free.
 
-Triggers: tmux load and `client-focus-in`, Omarchy's `theme-set` hook (`omarchy/.config/omarchy/hooks/theme-set.d/`), and on macOS a stow-managed launchd agent (`launchd/Library/LaunchAgents/local.oc.dotfiles-theme.plist`) running [dark-notify](https://github.com/cormacrelf/dark-notify) — needed because Herdr replaced tmux there, so nothing else re-fires the script when macOS appearance changes.
+Triggers: tmux load and `client-focus-in`, Omarchy's `theme-set` hook (`omarchy/.config/omarchy/hooks/theme-set.d/`), and on macOS a stow-managed launchd agent (`launchd/Library/LaunchAgents/local.oc.dotfiles-theme.plist`) running [dark-notify](https://github.com/cormacrelf/dark-notify) — needed because Herdr replaced tmux there, so nothing else re-fires the script when macOS appearance changes. On a headless Linux box reached through Rex, a zsh prompt hook (`zsh/.config/zsh/rex-theme.zsh`) asks the Rex terminal for its color scheme (`CSI ? 996 n`) before each prompt and, when it differs from the last applied flavor, runs the hub with `DOTFILES_THEME_MODE=light|dark`; Rex clients push their OS-matched latte/mocha theme into the server-side terminal, so the box follows whichever device you're on. Neovim there skips `auto-dark-mode.nvim` and reads the terminal background itself at startup, which catppuccin's `auto` flavour follows.
 
-Per-tool notes: starship switches via a script-owned `~/.config/starship.toml` symlink between the tracked `starship-latte.toml`/`starship-mocha.toml` (no tracked file is ever mutated); glow's theme JSONs are tracked in the `glow` package while its live config stays untracked and sed-swapped; Herdr switches its own UI via `theme.auto_switch` in its config, following the host terminal's appearance report; Claude Code sessions run on one stable custom theme (`custom:catppuccin`) whose palette file the script rewrites in place — Claude Code live-reloads a running session when the selected theme's content changes under a stable name (a `theme` settings change only reaches new sessions).
+Per-tool notes: starship switches via a script-owned `~/.config/starship.toml` symlink between the tracked `starship-latte.toml`/`starship-mocha.toml` (no tracked file is ever mutated); glow's theme JSONs are tracked in the `glow` package while its live config stays untracked and sed-swapped; bat works the same way: the `bat` package tracks the Catppuccin Latte/Mocha `.tmTheme` files, and the untracked `~/.config/bat/config` holds a `--theme="Catppuccin Mocha"` line the script rewrites; Herdr switches its own UI via `theme.auto_switch` in its config, following the host terminal's appearance report; Claude Code sessions run on one stable custom theme (`custom:catppuccin`) whose palette file the script rewrites in place — Claude Code live-reloads a running session when the selected theme's content changes under a stable name (a `theme` settings change only reaches new sessions).
 
 ## Herdr Configuration
 
@@ -382,6 +382,14 @@ This repository is organized as a [GNU Stow](https://www.gnu.org/software/stow/)
    # Glow theme definitions → ~/.config/glow/themes/
    stow glow
 
+   # zsh snippets → ~/.config/zsh/ (Rex theme sync for headless Linux)
+   stow zsh
+
+   # bat catppuccin themes → ~/.config/bat/themes/ (--no-folding keeps
+   # ~/.config/bat a real dir, so the untracked config stays out of the repo)
+   stow --no-folding bat
+   bat cache --build   # `batcat cache --build` on Ubuntu
+
    # macOS only: launchd agent that syncs themes on appearance change
    # (requires: brew install cormacrelf/tap/dark-notify)
    stow launchd
@@ -390,6 +398,11 @@ This repository is organized as a [GNU Stow](https://www.gnu.org/software/stow/)
    On macOS, also load the theme-sync agent once:
    ```bash
    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.oc.dotfiles-theme.plist
+   ```
+
+   For Rex theme sync, also add this line to `~/.zshrc` (it's untracked):
+   ```bash
+   [ -f ~/.config/zsh/rex-theme.zsh ] && source ~/.config/zsh/rex-theme.zsh
    ```
 
    To remove the symlinks later, run `stow -D <package>` from the same directory.

@@ -1,0 +1,92 @@
+# Rex theme sync: inside Rex on a headless box, follow the Rex client's
+# light/dark appearance. Before each prompt, ask the terminal for its color
+# scheme, and when it differs from the last applied flavor, run the theme hub
+# (detect-theme.sh) with that mode forced.
+#
+# Source from ~/.zshrc:
+#   [ -f ~/.config/zsh/rex-theme.zsh ] && source ~/.config/zsh/rex-theme.zsh
+
+: ${REX_THEME_HUB:=$HOME/.tmux/scripts/detect-theme.sh}
+
+# Map a terminal reply to light/dark. Prints nothing for anything else.
+#   CSI ? 997 ; 1 n  -> dark,  CSI ? 997 ; 2 n -> light   (color-scheme report)
+#   OSC 11 ; rgb:R/G/B (BEL or ST)  -> by luminance        (background color)
+_rex_theme_parse() {
+    local reply=$1
+    case $reply in
+        $'\e[?997;1n') print dark; return ;;
+        $'\e[?997;2n') print light; return ;;
+    esac
+    if [[ $reply =~ $'^\e\\]11;rgb:([0-9a-fA-F]+)/([0-9a-fA-F]+)/([0-9a-fA-F]+)(\a|\e\\\\)$' ]]; then
+        local -a ch=("${match[@]:0:3}")
+        local c i v lum
+        local -a rgb
+        for c in $ch; do
+            # Scale 1-4 hex digits to 0-255.
+            v=$(( 16#$c ))
+            (( v = v * 255 / (16 ** ${#c} - 1) ))
+            rgb+=($v)
+        done
+        (( lum = 2126 * rgb[1] + 7152 * rgb[2] + 722 * rgb[3] ))
+        if (( lum > 127 * 10000 )); then print light; else print dark; fi
+    fi
+}
+
+# Ask the terminal for its color scheme; sets REPLY to light, dark, or empty.
+# Runs in the current shell (no subshell) so print -z can reach the line editor.
+#
+# precmd fires right after a command exits, so keys typed during that command
+# are still queued ahead of the reply. The scheme query is followed by DA1
+# (CSI c), which every terminal answers, as an end marker: read until the DA1
+# reply, pull the terminal's replies out, and hand everything else back to the
+# line editor with print -z so no typed key is lost or run as a command.
+# Rex also answers OSC 11, but the scheme report is enough, so only it is sent.
+_rex_theme_query() {
+    local in=${REX_THEME_TTY_IN:-/dev/tty} out=${REX_THEME_TTY_OUT:-/dev/tty}
+    local buf= c fd t=1
+    REPLY=
+    { printf '\e[?996n\e[c' >$out } 2>/dev/null || return
+    # Plain read -k reads the terminal in raw mode; with -u it would read in
+    # canonical mode and wait for a newline. The fd is only for test input.
+    local -a src=()
+    if [[ $in != /dev/tty ]]; then
+        { exec {fd}<$in } 2>/dev/null || return
+        src=(-u $fd)
+    fi
+    while read -rs -t $t -k 1 $src c 2>/dev/null; do
+        buf+=$c
+        # DA1 ends the read as soon as it lands, so a generous wait costs nothing
+        # with a terminal that answers; only a silent one waits it out.
+        [[ $buf =~ $'\e\\[\\?[0-9;]*c' ]] && break
+        (( ${#buf} > 512 )) && break
+    done
+    [[ -n $fd ]] && exec {fd}<&-
+    local rest=$buf mode=
+    if [[ $rest =~ $'\e\\[\\?997;[12]n' ]]; then
+        mode=$(_rex_theme_parse "$MATCH")
+        rest=${rest/"$MATCH"/}
+    fi
+    [[ $rest =~ $'\e\\[\\?[0-9;]*c' ]] && rest=${rest/"$MATCH"/}
+    [[ -n $rest ]] && print -zn -- "$rest"
+    REPLY=$mode
+}
+
+_rex_theme_precmd() {
+    local mode flavor state current=
+    _rex_theme_query
+    mode=$REPLY
+    case $mode in
+        light) flavor=latte ;;
+        dark) flavor=mocha ;;
+        *) return ;;
+    esac
+    state=${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-theme/flavor
+    [[ -r $state ]] && current=$(<$state)
+    [[ $current == $flavor ]] && return
+    DOTFILES_THEME_MODE=$mode $REX_THEME_HUB >/dev/null 2>&1
+}
+
+if [[ $TERM_PROGRAM == rex && -o interactive && -t 0 ]]; then
+    autoload -Uz add-zsh-hook
+    add-zsh-hook precmd _rex_theme_precmd
+fi
