@@ -79,9 +79,12 @@ section.
 - **Unverified:** that Rex answers the `996` and/or OSC 11 query. Before
   building, check by hand in a Rex shell. If neither answers, stop and come
   back to the user.
-- A terminal query while the user is typing ahead could eat keystrokes. The
-  short timeout and querying only when idle at `precmd` keep this rare. Note
-  it if it shows up.
+- Typing ahead: precmd fires right after a command exits, so keys typed during
+  that command sit in the tty buffer ahead of the reply. (The first version
+  assumed precmd was idle; the final review proved it ate keys and ran reply
+  bytes as commands.) The query is followed by DA1 (`CSI c`) as an end marker;
+  the hook reads up to the DA1 reply, removes the terminal's replies, and hands
+  the remaining keys back with `print -z`.
 
 ## Left to the builder
 

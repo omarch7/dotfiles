@@ -32,26 +32,49 @@ _rex_theme_parse() {
     fi
 }
 
-# Ask the terminal for its color scheme. Reads one char at a time and stops at
-# the reply terminator, so keys typed ahead aren't swallowed past the reply.
-# Rex answers CSI ? 996 n but not OSC 11, so only the former is sent.
+# Ask the terminal for its color scheme; sets REPLY to light, dark, or empty.
+# Runs in the current shell (no subshell) so print -z can reach the line editor.
+#
+# precmd fires right after a command exits, so keys typed during that command
+# are still queued ahead of the reply. The scheme query is followed by DA1
+# (CSI c), which every terminal answers, as an end marker: read until the DA1
+# reply, pull the terminal's replies out, and hand everything else back to the
+# line editor with print -z so no typed key is lost or run as a command.
+# Rex also answers OSC 11, but the scheme report is enough, so only it is sent.
 _rex_theme_query() {
-    local saved reply= c
-    saved=$(stty -g </dev/tty 2>/dev/null) || return
-    stty -echo -icanon </dev/tty 2>/dev/null
-    printf '\e[?996n' >/dev/tty
-    while read -rs -t 0.1 -k 1 c </dev/tty; do
-        reply+=$c
-        [[ $c == n ]] && break
-        (( ${#reply} > 16 )) && break
+    local in=${REX_THEME_TTY_IN:-/dev/tty} out=${REX_THEME_TTY_OUT:-/dev/tty}
+    local buf= c fd t=1
+    REPLY=
+    { printf '\e[?996n\e[c' >$out } 2>/dev/null || return
+    # Plain read -k reads the terminal in raw mode; with -u it would read in
+    # canonical mode and wait for a newline. The fd is only for test input.
+    local -a src=()
+    if [[ $in != /dev/tty ]]; then
+        { exec {fd}<$in } 2>/dev/null || return
+        src=(-u $fd)
+    fi
+    while read -rs -t $t -k 1 $src c 2>/dev/null; do
+        buf+=$c
+        # DA1 ends the read as soon as it lands, so a generous wait costs nothing
+        # with a terminal that answers; only a silent one waits it out.
+        [[ $buf =~ $'\e\\[\\?[0-9;]*c' ]] && break
+        (( ${#buf} > 512 )) && break
     done
-    stty $saved </dev/tty 2>/dev/null
-    _rex_theme_parse "$reply"
+    [[ -n $fd ]] && exec {fd}<&-
+    local rest=$buf mode=
+    if [[ $rest =~ $'\e\\[\\?997;[12]n' ]]; then
+        mode=$(_rex_theme_parse "$MATCH")
+        rest=${rest/"$MATCH"/}
+    fi
+    [[ $rest =~ $'\e\\[\\?[0-9;]*c' ]] && rest=${rest/"$MATCH"/}
+    [[ -n $rest ]] && print -zn -- "$rest"
+    REPLY=$mode
 }
 
 _rex_theme_precmd() {
     local mode flavor state current=
-    mode=$(_rex_theme_query)
+    _rex_theme_query
+    mode=$REPLY
     case $mode in
         light) flavor=latte ;;
         dark) flavor=mocha ;;
