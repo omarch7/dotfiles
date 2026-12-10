@@ -8,8 +8,12 @@ return {
             at_edge = function(ctx)
                 -- At nvim's outer edge, move focus to the Rex pane on that side.
                 -- rex focus does nothing when no pane lies that way.
-                if vim.env.REX_BLOCK and vim.fn.executable("rex") == 1 then
-                    vim.fn.jobstart({ "rex", "focus", ctx.direction }, { detach = true })
+                -- Prefer $REX_BIN_DIR/rex: the CLI lives in the Rex app
+                -- bundle, so nvim started from an interactive shell has no
+                -- "rex" on PATH even though REX_BLOCK/REX_BIN_DIR are set.
+                local rex = vim.env.REX_BIN_DIR and (vim.env.REX_BIN_DIR .. "/rex") or "rex"
+                if vim.env.REX_BLOCK and vim.fn.executable(rex) == 1 then
+                    vim.fn.jobstart({ rex, "focus", ctx.direction }, { detach = true })
                 end
             end,
             multiplexer_integration = false, -- Rex decides pane vs nvim in init.lua
