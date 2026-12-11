@@ -62,7 +62,7 @@ keymap("n", "<leader>dui", "<cmd>lua require('dapui').toggle()<CR>", { noremap =
 keymap({"n", "v"}, "<leader>due", "<cmd>lua require('dapui').eval()<CR>", { noremap = true, silent = true, desc = "DAP UI eval" })
 
 -- Smart-splits navigation (terminal mode): leave terminal-insert, then move
-keymap("t", "<C-h>", [[<C-\><C-n><Cmd>lua require('smart-splits').move_cursor_left()<CR>]],  { noremap = true, silent = true, desc = "Move to left split / herdr pane" })
-keymap("t", "<C-j>", [[<C-\><C-n><Cmd>lua require('smart-splits').move_cursor_down()<CR>]],  { noremap = true, silent = true, desc = "Move to below split / herdr pane" })
-keymap("t", "<C-k>", [[<C-\><C-n><Cmd>lua require('smart-splits').move_cursor_up()<CR>]],    { noremap = true, silent = true, desc = "Move to above split / herdr pane" })
-keymap("t", "<C-l>", [[<C-\><C-n><Cmd>lua require('smart-splits').move_cursor_right()<CR>]], { noremap = true, silent = true, desc = "Move to right split / herdr pane" })
+keymap("t", "<C-h>", [[<C-\><C-n><Cmd>lua require('smart-splits').move_cursor_left()<CR>]],  { noremap = true, silent = true, desc = "Move to left split / Rex pane" })
+keymap("t", "<C-j>", [[<C-\><C-n><Cmd>lua require('smart-splits').move_cursor_down()<CR>]],  { noremap = true, silent = true, desc = "Move to below split / Rex pane" })
+keymap("t", "<C-k>", [[<C-\><C-n><Cmd>lua require('smart-splits').move_cursor_up()<CR>]],    { noremap = true, silent = true, desc = "Move to above split / Rex pane" })
+keymap("t", "<C-l>", [[<C-\><C-n><Cmd>lua require('smart-splits').move_cursor_right()<CR>]], { noremap = true, silent = true, desc = "Move to right split / Rex pane" })

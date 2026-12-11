@@ -47,7 +47,7 @@ nvim/.config/nvim/
             ├── ufo.lua             # Folding
             ├── vim-bookmarks.lua   # Bookmarks
             ├── vim-test.lua        # Testing
-            ├── vim-tmux-navigator.lua  # Tmux integration
+            ├── smart-splits.lua  # Split navigation, hands off to Rex at the edge
             └── which-key.lua       # Key helper
 ```
 
@@ -83,7 +83,7 @@ nvim/.config/nvim/
   - **Blink.cmp**: Advanced completion with intelligent delays and cmdline support
   - **conform.nvim**: Async, multi-language code formatting
   - **nvim-ufo**: Smart code folding with LSP integration
-  - **vim-tmux-navigator**: Seamless tmux/Neovim pane navigation
+  - **smart-splits.nvim**: Ctrl-h/j/k/l navigation between Neovim splits and adjacent Rex panes
   - **Comment.nvim**: Easy code commenting
   - **vim-bookmarks**: Persistent file bookmarks
   - **which-key.nvim**: Discoverable keybinding hints
@@ -194,7 +194,7 @@ My tmux setup is designed for seamless integration with Neovim and features a mo
 ### Plugins (via TPM)
 
 - **tmux-sensible**: Sensible default settings
-- **vim-tmux-navigator**: Seamless navigation between tmux and Neovim panes
+- **smart-splits.nvim**: Ctrl-h/j/k/l navigation between Neovim splits and adjacent Rex panes
 - **tmux-fzf-url**: FZF-based URL picker
 - **tmux-fzf**: FZF integration for tmux
 - **tmux-cpu**: CPU usage monitoring
@@ -222,7 +222,7 @@ The status bar includes:
 - `Alt+Shift+Left/Right`: Swap window with previous/next
 - `Ctrl+Alt+Shift+h/j/k/l`: Resize pane by 5 cells
 
-**Note**: When used with vim-tmux-navigator, `<C-h/j/k/l>` navigates seamlessly between tmux panes and Neovim splits.
+**Note**: Ctrl-h/j/k/l moves between nvim splits and, at the edge, into the adjacent Rex pane.
 
 ### Claude Code Attention Indicators
 
@@ -333,14 +333,15 @@ herdr/.config/herdr/
 - **tmux-style Splits**: `prefix+%` for side-by-side, `prefix+"` for stacked
 - **Vim-style Pane Navigation**: `prefix+h/j/k/l` to focus panes left/down/up/right
 - **Tab Switching**: `Alt+1..9` to jump to a tab, `Alt+←/→` to cycle, `prefix+,` to rename
-- **Seamless nvim ↔ pane navigation**: bare `Ctrl-h/j/k/l` move and
-  `Ctrl-Alt-h/j/k/l` resize both within Neovim splits and across into adjacent
-  Herdr panes. `scripts/nav.sh` checks the focused pane's foreground process: if
-  it is `(n)vim` the chord is forwarded into the pane (handled by
-  [smart-splits.nvim](https://github.com/mrjones2014/smart-splits.nvim) via a
-  custom `herdr` multiplexer backend at `nvim/.config/nvim/lua/smart-splits/mux/herdr.lua`);
-  otherwise Herdr moves/resizes the pane directly. `prefix+h/j/k/l` remains the
-  always-move escape hatch.
+
+## Rex Configuration
+
+Rex configuration lives in `rex/.config/rex/init.lua` and is installed with `stow rex`.
+
+- **Ctrl-h/j/k/l**: move between nvim splits and, at nvim's outer edge, into the adjacent Rex pane. In other programs, move the Rex pane directly.
+- **Ctrl-s then h/j/k/l**: always move the Rex pane, ignoring nvim.
+
+See the [Rex pane navigation design](docs/superpowers/specs/2026-12-07-rex-pane-navigation-design.md) for the behavior and trade-offs.
 
 ## Installation
 
@@ -378,6 +379,9 @@ This repository is organized as a [GNU Stow](https://www.gnu.org/software/stow/)
 
    # Herdr configuration → ~/.config/herdr/ (config.toml + scripts/nav.sh)
    stow herdr
+
+   # Rex configuration → ~/.config/rex/init.lua
+   stow rex
 
    # Glow theme definitions → ~/.config/glow/themes/
    stow glow
