@@ -80,4 +80,88 @@ for name, reply, delay in [
     if not ok:
         print("     tail:", repr(out[-300:]))
         fails += 1
+
+
+def run_local(omarchy, term_program=None):
+    """Drive a non-Rex interactive shell in a pty; check local revert gating.
+
+    Writes the registration status to $HOME/reg (the typed command line would
+    otherwise be echoed and confuse an output scan). The stub hub logs each
+    call and applies mocha to the state file, like the real hub.
+    """
+    home = tempfile.mkdtemp()
+    if omarchy:
+        os.makedirs(os.path.join(home, ".config", "omarchy"))
+    cache = tempfile.mkdtemp()
+    hub_log = os.path.join(cache, "hub.calls")
+    hub = os.path.join(cache, "hub")
+    with open(hub, "w") as f:
+        f.write('#!/bin/sh\n'
+                f'echo run >> "{hub_log}"\n'
+                f'mkdir -p "{cache}/dotfiles-theme"\n'
+                f'echo mocha > "{cache}/dotfiles-theme/flavor"\n')
+    os.chmod(hub, 0o755)
+    env = dict(os.environ, TERM="xterm", HOME=home, XDG_CACHE_HOME=cache,
+               REX_THEME_HUB=hub)
+    if term_program is None:
+        env.pop("TERM_PROGRAM", None)
+    else:
+        env["TERM_PROGRAM"] = term_program
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvpe("zsh", ["zsh", "-f", "-i"], env)
+    out = bytearray()
+
+    def pump(t):
+        end = time.time() + t
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.02)
+            if not r:
+                continue
+            try:
+                out.extend(os.read(fd, 4096))
+            except OSError:
+                return
+
+    pump(0.3)
+    os.write(fd, f"source {HOOK}\r".encode())
+    # Under TERM_PROGRAM=rex the rex hook queries the tty at each prompt and
+    # waits out the ~1s timeout when nobody answers; give it room.
+    pump(2.5 if term_program else 0.5)
+    os.write(fd, b"(( ${precmd_functions[(I)_omarchy_revert_precmd]} ))"
+                 b" && print ON > $HOME/reg || print OFF > $HOME/reg\r")
+    pump(2.0 if term_program else 0.5)
+    os.write(fd, b"true\r")
+    pump(0.5)
+    os.write(fd, b"exit\r")
+    pump(0.3)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    os.waitpid(pid, 0)
+    try:
+        with open(os.path.join(home, "reg")) as f:
+            reg = f.read().strip()
+    except OSError:
+        reg = "MISSING"
+    calls = 0
+    if os.path.exists(hub_log):
+        with open(hub_log) as f:
+            calls = len(f.read().strip().splitlines())
+    return reg, calls
+
+
+for name, omarchy, term_program, want_reg, want_calls in [
+    ("omarchy machine, non-rex shell", True, None, "ON", 1),
+    ("no omarchy dir", False, None, "OFF", 0),
+    ("rex shell on an omarchy machine", True, "rex", "OFF", 0),
+]:
+    reg, calls = run_local(omarchy, term_program)
+    ok = reg == want_reg and calls == want_calls
+    print(("ok  " if ok else "FAIL") + f" {name}: local revert registered={reg}"
+          f" (want {want_reg}), hub calls={calls} (want {want_calls})")
+    if not ok:
+        fails += 1
+
 sys.exit(1 if fails else 0)

@@ -1,7 +1,14 @@
-# Rex theme sync: inside Rex on a headless box, follow the Rex client's
-# light/dark appearance. Before each prompt, ask the terminal for its color
-# scheme, and when it differs from the last applied flavor, run the theme hub
-# (detect-theme.sh) with that mode forced.
+# Prompt-driven theme sync, two sides of the same hub:
+#
+# - Rex (e.g. a headless box reached through Rex): follow the Rex client's
+#   light/dark appearance. Before each prompt, ask the terminal for its color
+#   scheme, and when it differs from the last applied flavor, run the theme
+#   hub (detect-theme.sh) with that mode forced.
+# - Omarchy machines, shells outside Rex: the desktop theme is picked by
+#   hand, and a remote Rex session flips the machine-wide flavor to the
+#   connecting device's appearance. Revert to the picked theme at the prompt
+#   (first prompt syncs once; later prompts act when the flavor changed
+#   underneath the shell).
 #
 # Source from ~/.zshrc:
 #   [ -f ~/.config/zsh/rex-theme.zsh ] && source ~/.config/zsh/rex-theme.zsh
@@ -89,4 +96,34 @@ _rex_theme_precmd() {
 if [[ $TERM_PROGRAM == rex && -o interactive && -t 0 ]]; then
     autoload -Uz add-zsh-hook
     add-zsh-hook precmd _rex_theme_precmd
+fi
+
+# --- local auto-revert (Omarchy machines, shells outside Rex) ---
+# The hub re-detects from the light.mode marker / gsettings when run without
+# an override, so calling it puts the manually picked desktop theme back.
+# The first prompt of a shell syncs once (covers a shell opened after a
+# remote flip); later prompts only act when the state file changed
+# underneath (a remote Rex session flipped the flavor), which is a read with
+# no fork. Gated on ~/.config/omarchy so headless boxes and macOS/WSL stay
+# untouched.
+
+_omarchy_revert_seen=
+
+_omarchy_revert_precmd() {
+    local state=${XDG_CACHE_HOME:-$HOME/.cache}/dotfiles-theme/flavor
+    local current=
+    [[ -r $state ]] && current=$(<$state)
+    if [[ -z $_omarchy_revert_seen || $current != $_omarchy_revert_seen ]]; then
+        $REX_THEME_HUB >/dev/null 2>&1
+        # Re-read: the hub may have just reverted the flavor to the picked
+        # theme, and that is what the next prompt should compare against.
+        current=
+        [[ -r $state ]] && current=$(<$state)
+        _omarchy_revert_seen=$current
+    fi
+}
+
+if [[ $TERM_PROGRAM != rex && -o interactive && -t 0 && -d $HOME/.config/omarchy ]]; then
+    autoload -Uz add-zsh-hook
+    add-zsh-hook precmd _omarchy_revert_precmd
 fi

@@ -82,11 +82,45 @@ _rex_theme_query() { REPLY= }
 _rex_theme_precmd
 check "no reply: hub not called" "$(cat $tmp/hub.calls 2>/dev/null)" ""
 
+# --- local auto-revert (Omarchy machines, shells outside Rex) ---
+# The stub stands in for the hub: it records the call and applies the picked
+# desktop flavor (mocha) to the state file, like the real hub would.
+export XDG_CACHE_HOME=$tmp/cache2
+REX_THEME_HUB=$tmp/hub-revert
+print -r -- '#!/bin/sh
+echo run >> "'$tmp'/hub-revert.calls"
+mkdir -p "'$XDG_CACHE_HOME'/dotfiles-theme"
+echo mocha > "'$XDG_CACHE_HOME'/dotfiles-theme/flavor"' > $REX_THEME_HUB
+chmod +x $REX_THEME_HUB
+
+_omarchy_revert_seen=
+_omarchy_revert_precmd
+check "revert: first prompt calls hub" "$(cat $tmp/hub-revert.calls 2>/dev/null)" run
+check "revert: seen initialized to applied flavor" "$_omarchy_revert_seen" mocha
+
+_omarchy_revert_precmd
+check "revert: steady state does not call hub" "$(wc -l < $tmp/hub-revert.calls)" 1
+
+# A remote Rex session flips the machine-wide flavor underneath the shell.
+print latte > $XDG_CACHE_HOME/dotfiles-theme/flavor
+_omarchy_revert_precmd
+check "revert: external flip calls hub" "$(wc -l < $tmp/hub-revert.calls)" 2
+check "revert: picked theme restored" "$(cat $XDG_CACHE_HOME/dotfiles-theme/flavor)" mocha
+
+_omarchy_revert_precmd
+check "revert: quiet after the revert" "$(wc -l < $tmp/hub-revert.calls)" 2
+
 # --- registration ---
 TERM_PROGRAM=rex zsh -c "source ${(q)hook}; (( \${precmd_functions[(I)_rex_theme_precmd]} ))"
 check "non-interactive shell registers no hook" "$?" 1
 
 TERM_PROGRAM=rex zsh -i -c "source ${(q)hook}; (( \${precmd_functions[(I)_rex_theme_precmd]} ))" </dev/null >/dev/null 2>&1
 check "no tty on stdin registers no hook" "$?" 1
+
+zsh -c "source ${(q)hook}; (( \${precmd_functions[(I)_omarchy_revert_precmd]} ))"
+check "non-interactive shell registers no local revert hook" "$?" 1
+
+zsh -i -c "source ${(q)hook}; (( \${precmd_functions[(I)_omarchy_revert_precmd]} ))" </dev/null >/dev/null 2>&1
+check "no tty on stdin registers no local revert hook" "$?" 1
 
 (( fails == 0 ))
