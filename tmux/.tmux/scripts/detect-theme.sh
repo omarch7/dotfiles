@@ -54,6 +54,39 @@ detect_mode() {
     esac
 }
 
+# glow reads a single config file whose path differs by OS. The file is untracked
+# and not stow-managed, so it can be missing, empty, or lack a style line.
+glow_config_path() {
+    if [ "$(uname -s)" = "Darwin" ]; then
+        echo "$HOME/Library/Preferences/glow/glow.yml"
+    else
+        echo "$HOME/.config/glow/glow.yml"
+    fi
+}
+
+# Make the config's style line point at the flavor's theme JSON. Replaces an
+# existing style line, appends one if absent, creates the file if missing.
+# Idempotent: an already-correct file is left untouched.
+sync_glow() {
+    local flavor="$1" config="$2" line
+    line="style: \"$HOME/.config/glow/themes/catppuccin-${flavor}.json\""
+
+    mkdir -p "$(dirname "$config")"
+    touch "$config"
+    if grep -qxF "$line" "$config"; then
+        return 0
+    fi
+    if grep -q '^style:' "$config"; then
+        sed_inplace "s|^style:.*|${line}|" "$config"
+    else
+        # A last line without a trailing newline must not fuse with the append.
+        if [ -s "$config" ] && [ "$(tail -c1 "$config" | wc -l)" -eq 0 ]; then
+            printf '\n' >> "$config"
+        fi
+        printf '%s\n' "$line" >> "$config"
+    fi
+}
+
 apply_theme() {
     local mode flavor state_file current
 
@@ -63,6 +96,11 @@ apply_theme() {
     else
         flavor="mocha"
     fi
+
+    # glow runs before the gate below on purpose: a missing or empty glow config
+    # must heal even when the flavor is unchanged. It is idempotent, so running
+    # it every time is cheap.
+    sync_glow "$flavor" "$(glow_config_path)"
 
     # Gate so we don't re-apply needlessly. The state file keeps this correct when
     # triggered by the Omarchy theme-set hook, which has no attached client/server.
@@ -126,17 +164,6 @@ apply_theme() {
         # Capitalize first letter: mocha -> Mocha, latte -> Latte
         bat_flavor="$(echo "$flavor" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
         sed_inplace "s/--theme=\"Catppuccin .*\"/--theme=\"Catppuccin ${bat_flavor}\"/" "$bat_config"
-    fi
-
-    # --- glow (config path differs by OS) ---
-    if [ "$(uname -s)" = "Darwin" ]; then
-        glow_config="$HOME/Library/Preferences/glow/glow.yml"
-    else
-        glow_config="$HOME/.config/glow/glow.yml"
-    fi
-    if [ -f "$glow_config" ]; then
-        glow_theme="$HOME/.config/glow/themes/catppuccin-${flavor}.json"
-        sed_inplace "s|style: \".*\"|style: \"${glow_theme}\"|" "$glow_config"
     fi
 
     # --- claude code: one stable custom theme ("catppuccin"). Claude Code
