@@ -86,7 +86,12 @@ section.
   the hook reads up to the DA1 reply, removes the terminal's replies, and hands
   the remaining keys back with `print -z`. `print -z` can't submit a line, so
   when a full line is already waiting the hook skips the query and lets it run;
-  the next prompt asks instead.
+  the next prompt asks instead. A reply that still reaches the line editor (after
+  the timeout or a Ctrl-C) is swallowed by a widget bound to `CSI ?`.
+- Neovim's `:terminal` inherits `TERM_PROGRAM=rex` but answers from its own
+  `background`, so the hook stays off when `$NVIM` is set.
+- Several shells can run the hub at once. It builds each edited config in a
+  per-process file next to the target and renames it into place.
 
 ## Left to the builder
 

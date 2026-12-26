@@ -72,17 +72,33 @@ _rex_theme_query() {
         # DA1 ends the read as soon as it lands, so a generous wait costs nothing
         # with a terminal that answers; only a silent one waits it out. No size
         # cap: stopping short would leave the replies to be typed at the prompt.
-        [[ $c == c && $buf =~ $'\e\\[\\?[0-9;]*c' ]] && break
+        [[ $c == c && $buf =~ $'\e\\[\\?[0-9;]*c' ]] || continue
+        [[ $buf =~ $'\e\\[\\?997;[12]n' ]] && break
+        # DA1 without a scheme report: the terminal has none, or this answers the
+        # program that just exited and ours is still coming. Wait briefly.
+        t=0.2
     done
     [[ -n $fd ]] && exec {fd}<&-
     local rest=$buf mode=
-    if [[ $rest =~ $'\e\\[\\?997;[12]n' ]]; then
+    # Strip every reply, not just the first: the exited program may have left some
+    # behind. The last scheme report is the current one.
+    while [[ $rest =~ $'\e\\[\\?997;[12]n' ]]; do
         mode=$(_rex_theme_parse "$MATCH")
         rest=${rest/"$MATCH"/}
-    fi
-    [[ $rest =~ $'\e\\[\\?[0-9;]*c' ]] && rest=${rest/"$MATCH"/}
-    [[ -n $rest ]] && print -zn -- "$rest"
+    done
+    while [[ $rest =~ $'\e\\[\\?[0-9;]*c' ]]; do
+        rest=${rest/"$MATCH"/}
+    done
+    [[ -n $rest ]] && print -rzn -- "$rest"
     REPLY=$mode
+}
+
+# Swallow a terminal reply that reaches the line editor: one that came after the
+# query timed out, or after Ctrl-C cut it short. Bound to the replies' common
+# prefix (CSI ?), which no key sends; reads on to the reply's final byte.
+_rex_theme_drop_reply() {
+    local c
+    while read -rs -t 0.2 -k 1 c && [[ $c != [@-~] ]]; do :; done
 }
 
 _rex_theme_precmd() {
@@ -100,9 +116,16 @@ _rex_theme_precmd() {
     DOTFILES_THEME_MODE=$mode $REX_THEME_HUB >/dev/null 2>&1
 }
 
-if [[ $TERM_PROGRAM == rex && -o interactive && -t 0 ]]; then
+# Not inside Neovim's :terminal: it inherits TERM_PROGRAM, but Neovim answers the
+# query from its own 'background', not from the Rex client's appearance.
+if [[ $TERM_PROGRAM == rex && -z $NVIM && -o interactive && -t 0 ]]; then
     autoload -Uz add-zsh-hook
     add-zsh-hook precmd _rex_theme_precmd
+    zle -N _rex_theme_drop_reply
+    for _rex_theme_keymap in emacs viins vicmd; do
+        bindkey -M $_rex_theme_keymap '\e[?' _rex_theme_drop_reply
+    done
+    unset _rex_theme_keymap
 fi
 
 # --- local auto-revert (Omarchy machines, shells outside Rex) ---

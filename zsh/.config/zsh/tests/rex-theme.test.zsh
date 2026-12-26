@@ -37,7 +37,7 @@ fake_query() {
     REX_THEME_TTY_IN=$f REX_THEME_TTY_OUT=/dev/null _rex_theme_query
     qmode=$REPLY
     qpushed=
-    read -z qpushed 2>/dev/null
+    read -rz qpushed 2>/dev/null
     rm -f $f
 }
 fake_query $'echo TYPED-nope\e[?997;1n\e[?62;22c'
@@ -52,6 +52,15 @@ check "no 997, only DA1: keys handed back" "$qpushed" "ls"
 fake_query ''
 check "no reply at all: empty mode" "$qmode" ""
 check "no reply at all: nothing handed back" "$qpushed" ""
+
+fake_query $'rg \'a\\bb\\tc\'\e[?997;1n\e[?62;22c'
+check "backslashes typed ahead: handed back as typed" "$qpushed" "rg 'a\\bb\\tc'"
+fake_query $'\e[?62;22c\e[?997;2n\e[?62;22c'
+check "stale DA1 first: mode still read" "$qmode" light
+check "stale DA1 first: nothing handed back" "$qpushed" ""
+fake_query $'\e[?997;1n\e[?997;2n\e[?62;22c'
+check "stale scheme report first: the last one wins" "$qmode" light
+check "stale scheme report first: nothing handed back" "$qpushed" ""
 
 # --- precmd ---
 tmp=$(mktemp -d)
