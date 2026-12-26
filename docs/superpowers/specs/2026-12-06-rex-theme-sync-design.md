@@ -17,7 +17,10 @@ terminal it's running in.
   between latte and mocha to match the Rex client's appearance.
 - Neovim opened inside Rex starts with the matching background.
 - `tmux/.tmux/scripts/detect-theme.sh` stays the single place that applies
-  themes. Nothing changes on Omarchy, macOS or WSL.
+  themes. Its existing triggers on Omarchy, macOS and WSL stay as they are.
+- The prompt hook runs on every machine reached through Rex, desktops included.
+  On Omarchy, local shells then restore the picked desktop theme at their next
+  prompt (added after the first version). macOS has no such revert yet.
 
 ## Non-goals
 
