@@ -84,7 +84,9 @@ section.
   assumed precmd was idle; the final review proved it ate keys and ran reply
   bytes as commands.) The query is followed by DA1 (`CSI c`) as an end marker;
   the hook reads up to the DA1 reply, removes the terminal's replies, and hands
-  the remaining keys back with `print -z`.
+  the remaining keys back with `print -z`. `print -z` can't submit a line, so
+  when a full line is already waiting the hook skips the query and lets it run;
+  the next prompt asks instead.
 
 ## Left to the builder
 

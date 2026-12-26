@@ -3,7 +3,8 @@
 
 Checks that keys typed during a command reach the shell intact and that the
 terminal's replies are never run as a command, for prompt, slow, and missing
-replies. Run: python3 zsh/.config/zsh/tests/rex-theme-pty.test.py
+replies; that a full line typed ahead still runs; and that long typed-ahead text
+survives. Run: python3 zsh/.config/zsh/tests/rex-theme-pty.test.py
 """
 import os
 import pty
@@ -80,6 +81,92 @@ for name, reply, delay in [
     if not ok:
         print("     tail:", repr(out[-300:]))
         fails += 1
+
+
+def run_typed(typed):
+    """Type `typed` while a command runs, in a terminal that turns light meanwhile.
+
+    Returns (whether ~/ran exists, the text left on the command line, the modes
+    the hub was called with). A widget dumps $BUFFER to a file, since zle's
+    redraws make a long line unreadable in the pty output.
+    """
+    home = tempfile.mkdtemp()
+    hub_log = os.path.join(home, "hub.calls")
+    hub = os.path.join(home, "hub")
+    with open(hub, "w") as f:
+        f.write(f'#!/bin/sh\necho "$DOTFILES_THEME_MODE" >> "{hub_log}"\n')
+    os.chmod(hub, 0o755)
+    env = dict(os.environ, TERM_PROGRAM="rex", TERM="xterm", HOME=home,
+               REX_THEME_HUB=hub, XDG_CACHE_HOME=os.path.join(home, "cache"))
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.execvpe("zsh", ["zsh", "-f", "-i"], env)
+    out = bytearray()
+    answered = 0
+    scheme = b"\x1b[?997;1n"
+
+    def pump(t):
+        nonlocal answered
+        end = time.time() + t
+        while time.time() < end:
+            r, _, _ = select.select([fd], [], [], 0.02)
+            if not r:
+                continue
+            try:
+                out.extend(os.read(fd, 4096))
+            except OSError:
+                return
+            while out.count(QUERY) > answered:
+                answered += 1
+                os.write(fd, scheme + b"\x1b[?62;22c")
+
+    def read(name):
+        try:
+            with open(os.path.join(home, name)) as f:
+                return f.read()
+        except OSError:
+            return ""
+
+    pump(0.5)
+    os.write(fd, b"dump() { print -rn -- $BUFFER > ~/line }; zle -N dump; bindkey '^X' dump\r")
+    pump(0.5)
+    os.write(fd, f"source {HOOK}\r".encode())
+    pump(1.0)
+    os.write(fd, b"sleep 0.5\r")
+    time.sleep(0.1)
+    scheme = b"\x1b[?997;2n"
+    os.write(fd, typed)
+    pump(2.0)
+    os.write(fd, b"\x18")
+    pump(0.5)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    os.waitpid(pid, 0)
+    return os.path.exists(os.path.join(home, "ran")), read("line"), read("hub.calls").split()
+
+
+def report(name, ok, detail):
+    global fails
+    print(("ok  " if ok else "FAIL") + f" {name}")
+    if not ok:
+        print("    ", detail)
+        fails += 1
+
+
+ran, line, modes = run_typed(b"touch ~/ran\r")
+report("full line typed ahead runs", ran and line == "", f"ran={ran}, left on the line: {line!r}")
+report("full line typed ahead: theme change still lands", modes[-1:] == ["light"],
+       f"hub modes: {modes}")
+
+# Longer than any small read cap, shorter than the tty's 4096-byte line limit.
+long_text = "echo " + "x" * 2000
+ran, line, modes = run_typed(long_text.encode())
+report("long text typed ahead stays intact", line == long_text,
+       f"got {len(line)} chars (want {len(long_text)}), ends {line[-20:]!r}")
+report("long text typed ahead: theme change still lands", modes[-1:] == ["light"],
+       f"hub modes: {modes}")
 
 
 def run_local(omarchy, term_program=None):

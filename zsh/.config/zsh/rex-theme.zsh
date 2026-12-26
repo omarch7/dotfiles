@@ -47,11 +47,18 @@ _rex_theme_parse() {
 # (CSI c), which every terminal answers, as an end marker: read until the DA1
 # reply, pull the terminal's replies out, and hand everything else back to the
 # line editor with print -z so no typed key is lost or run as a command.
+# print -z can't submit a line, though, so when a full one (with its Enter) is
+# already waiting, skip the query: zle runs the line, the next prompt asks.
 # Rex also answers OSC 11, but the scheme report is enough, so only it is sent.
 _rex_theme_query() {
     local in=${REX_THEME_TTY_IN:-/dev/tty} out=${REX_THEME_TTY_OUT:-/dev/tty}
     local buf= c fd t=1
+    local -a ready
     REPLY=
+    # The tty is still in canonical mode here, so it only polls as readable once
+    # a whole line is queued.
+    [[ $in == /dev/tty ]] && zmodload zsh/zselect 2>/dev/null &&
+        zselect -t 0 -a ready -r 0 2>/dev/null && return
     { printf '\e[?996n\e[c' >$out } 2>/dev/null || return
     # Plain read -k reads the terminal in raw mode; with -u it would read in
     # canonical mode and wait for a newline. The fd is only for test input.
@@ -63,9 +70,9 @@ _rex_theme_query() {
     while read -rs -t $t -k 1 $src c 2>/dev/null; do
         buf+=$c
         # DA1 ends the read as soon as it lands, so a generous wait costs nothing
-        # with a terminal that answers; only a silent one waits it out.
-        [[ $buf =~ $'\e\\[\\?[0-9;]*c' ]] && break
-        (( ${#buf} > 512 )) && break
+        # with a terminal that answers; only a silent one waits it out. No size
+        # cap: stopping short would leave the replies to be typed at the prompt.
+        [[ $c == c && $buf =~ $'\e\\[\\?[0-9;]*c' ]] && break
     done
     [[ -n $fd ]] && exec {fd}<&-
     local rest=$buf mode=
