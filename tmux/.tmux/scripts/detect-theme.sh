@@ -18,6 +18,16 @@ sed_inplace() {
 }
 
 detect_mode() {
+    # Explicit override: the Rex prompt hook (zsh/.config/zsh/rex-theme.zsh)
+    # asks the terminal itself and passes the answer in, since a headless VPS
+    # has no desktop setting to detect.
+    case "${DOTFILES_THEME_MODE:-}" in
+        light|dark)
+            echo "$DOTFILES_THEME_MODE"
+            return 0
+            ;;
+    esac
+
     case "$(uname -s)" in
         Darwin)
             # macOS: defaults returns "Dark" in dark mode, fails in light mode
