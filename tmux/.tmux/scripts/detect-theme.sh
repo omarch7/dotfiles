@@ -4,11 +4,19 @@
 # themed elsewhere.
 # Supports macOS, WSL2, and native Linux (Omarchy marker + freedesktop fallback).
 
+# Where to build a file's new content before renaming it into place. Several hubs
+# can run at once (each shell's first prompt), so the name is per process, and it
+# sits next to the file because a rename is only atomic within a filesystem.
+tmp_beside() {
+    echo "$1.dotfiles-tmp.$$"
+}
+
 # Portable in-place sed: BSD sed needs `-i ''` (and the no-space form litters
 # *-e backups), GNU sed rejects the empty-suffix form entirely. Pipe through a
 # temp file and replace instead, so both platforms behave identically.
 sed_inplace() {
-    local expr="$1" file="$2" tmp="$2.dotfiles-tmp"
+    local expr="$1" file="$2" tmp
+    tmp=$(tmp_beside "$file")
     if sed -e "$expr" "$file" > "$tmp"; then
         mv "$tmp" "$file"
     else
@@ -78,7 +86,7 @@ glow_config_path() {
 # existing style line, appends one if absent, creates the file if missing.
 # Idempotent: an already-correct file is left untouched.
 sync_glow() {
-    local flavor="$1" config="$2" line
+    local flavor="$1" config="$2" line tmp
     line="style: \"$HOME/.config/glow/themes/catppuccin-${flavor}.json\""
 
     mkdir -p "$(dirname "$config")"
@@ -86,14 +94,18 @@ sync_glow() {
     if grep -qxF "$line" "$config"; then
         return 0
     fi
-    if grep -q '^style:' "$config"; then
-        sed_inplace "s|^style:.*|${line}|" "$config"
+    # Swap or append in one pass over one read of the file: with a separate check,
+    # another hub could add the line in between and leave two. awk also ends every
+    # line with a newline, so a last line without one can't fuse with the append.
+    tmp=$(tmp_beside "$config")
+    if STYLE_LINE="$line" awk '
+        /^style:/ { if (!done) print ENVIRON["STYLE_LINE"]; done = 1; next }
+        { print }
+        END { if (!done) print ENVIRON["STYLE_LINE"] }
+    ' "$config" > "$tmp"; then
+        mv "$tmp" "$config"
     else
-        # A last line without a trailing newline must not fuse with the append.
-        if [ -s "$config" ] && [ "$(tail -c1 "$config" | wc -l)" -eq 0 ]; then
-            printf '\n' >> "$config"
-        fi
-        printf '%s\n' "$line" >> "$config"
+        rm -f "$tmp"
     fi
 }
 
@@ -185,12 +197,17 @@ apply_theme() {
     claude_flavor="$HOME/.claude/themes/catppuccin-${flavor}.json"
     claude_theme="$HOME/.claude/themes/catppuccin.json"
     if [ -f "$claude_flavor" ] && command -v jq &>/dev/null; then
-        jq '.name = "Catppuccin"' "$claude_flavor" > "$claude_theme.tmp" 2>/dev/null \
-            && mv "$claude_theme.tmp" "$claude_theme"
+        claude_tmp=$(tmp_beside "$claude_theme")
+        if jq '.name = "Catppuccin"' "$claude_flavor" > "$claude_tmp" 2>/dev/null; then
+            mv "$claude_tmp" "$claude_theme"
+        else
+            rm -f "$claude_tmp"
+        fi
     fi
     claude_settings="$HOME/.claude/settings.json"
     if [ -f "$claude_settings" ] && command -v jq &>/dev/null; then
-        claude_tmp=$(mktemp)
+        # mktemp keeps the copy private (0600): settings can hold credentials.
+        claude_tmp=$(mktemp "$claude_settings.dotfiles-tmp.XXXXXX")
         if jq --arg theme "custom:catppuccin" '.theme = $theme' "$claude_settings" >"$claude_tmp" 2>/dev/null; then
             mv "$claude_tmp" "$claude_settings"
         else
